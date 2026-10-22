@@ -71,7 +71,9 @@ export interface LimitAlert {
 }
 
 export function useFinanceStore(onRequireAdmin?: () => void) {
-  const { user, isAdmin } = useAuth();
+  const { account, user, isAdmin } = useAuth();
+  const currentUserId = account?.userId || 'guest';
+  const isAryelAdmin = account?.username === 'aryelgomes1' || account?.role === 'admin';
 
   // Initial date: dynamically initialize to current local year & month
   const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
@@ -79,7 +81,8 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
 
   const [transactions, setTransactions] = useState<Transaction[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.TRANSACTIONS);
+      const userKey = account?.userId ? `finanplan_${account.userId}_transactions_v3` : STORAGE_KEYS.TRANSACTIONS;
+      const saved = localStorage.getItem(userKey);
       if (saved) return JSON.parse(saved);
     } catch {
       // Fallback
@@ -89,7 +92,8 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
 
   const [budgetLimits, setBudgetLimits] = useState<BudgetLimit[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.LIMITS);
+      const userKey = account?.userId ? `finanplan_${account.userId}_limits_v3` : STORAGE_KEYS.LIMITS;
+      const saved = localStorage.getItem(userKey);
       if (saved) return JSON.parse(saved);
     } catch {
       // Fallback
@@ -99,7 +103,8 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
 
   const [creditCards, setCreditCards] = useState<CreditCard[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.CARDS);
+      const userKey = account?.userId ? `finanplan_${account.userId}_cards_v3` : STORAGE_KEYS.CARDS;
+      const saved = localStorage.getItem(userKey);
       if (saved) return JSON.parse(saved);
     } catch {
       // Fallback
@@ -109,7 +114,8 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
 
   const [investments, setInvestments] = useState<InvestmentGoal[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.INVESTMENTS);
+      const userKey = account?.userId ? `finanplan_${account.userId}_investments_v3` : STORAGE_KEYS.INVESTMENTS;
+      const saved = localStorage.getItem(userKey);
       if (saved) return JSON.parse(saved);
     } catch {
       // Fallback
@@ -119,13 +125,45 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
 
   const [contributions, setContributions] = useState<InvestmentContribution[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.CONTRIBUTIONS);
+      const userKey = account?.userId ? `finanplan_${account.userId}_contributions_v3` : STORAGE_KEYS.CONTRIBUTIONS;
+      const saved = localStorage.getItem(userKey);
       if (saved) return JSON.parse(saved);
     } catch {
       // Fallback
     }
     return [];
   });
+
+  // Rehydrate per-user state when account changes
+  useEffect(() => {
+    if (!account?.userId) {
+      setTransactions([]);
+      setCreditCards([]);
+      setBudgetLimits([]);
+      setInvestments([]);
+      setContributions([]);
+      return;
+    }
+
+    try {
+      const savedTx = localStorage.getItem(`finanplan_${account.userId}_transactions_v3`);
+      if (savedTx) setTransactions(JSON.parse(savedTx));
+
+      const savedCards = localStorage.getItem(`finanplan_${account.userId}_cards_v3`);
+      if (savedCards) setCreditCards(JSON.parse(savedCards));
+
+      const savedLimits = localStorage.getItem(`finanplan_${account.userId}_limits_v3`);
+      if (savedLimits) setBudgetLimits(JSON.parse(savedLimits));
+
+      const savedInv = localStorage.getItem(`finanplan_${account.userId}_investments_v3`);
+      if (savedInv) setInvestments(JSON.parse(savedInv));
+
+      const savedContrib = localStorage.getItem(`finanplan_${account.userId}_contributions_v3`);
+      if (savedContrib) setContributions(JSON.parse(savedContrib));
+    } catch (e) {
+      console.warn('Error reading scoped localStorage:', e);
+    }
+  }, [account?.userId]);
 
   // Cloud status
   const [isLiveConnected, setIsLiveConnected] = useState<boolean>(false);
@@ -134,46 +172,51 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
   const [cloudQuotaExceeded, setCloudQuotaExceeded] = useState<boolean>(false);
   const [lastCloudSync, setLastCloudSync] = useState<Date | null>(null);
 
-  // Sync to localStorage as offline fallback
+  // Sync to localStorage scoped to current user
   useEffect(() => {
+    if (!account?.userId) return;
     try {
-      localStorage.setItem(STORAGE_KEYS.TRANSACTIONS, JSON.stringify(transactions));
+      localStorage.setItem(`finanplan_${account.userId}_transactions_v3`, JSON.stringify(transactions));
     } catch (e) {
       console.error('Error saving transactions', e);
     }
-  }, [transactions]);
+  }, [transactions, account?.userId]);
 
   useEffect(() => {
+    if (!account?.userId) return;
     try {
-      localStorage.setItem(STORAGE_KEYS.LIMITS, JSON.stringify(budgetLimits));
+      localStorage.setItem(`finanplan_${account.userId}_limits_v3`, JSON.stringify(budgetLimits));
     } catch (e) {
       console.error('Error saving limits', e);
     }
-  }, [budgetLimits]);
+  }, [budgetLimits, account?.userId]);
 
   useEffect(() => {
+    if (!account?.userId) return;
     try {
-      localStorage.setItem(STORAGE_KEYS.CARDS, JSON.stringify(creditCards));
+      localStorage.setItem(`finanplan_${account.userId}_cards_v3`, JSON.stringify(creditCards));
     } catch (e) {
       console.error('Error saving cards', e);
     }
-  }, [creditCards]);
+  }, [creditCards, account?.userId]);
 
   useEffect(() => {
+    if (!account?.userId) return;
     try {
-      localStorage.setItem(STORAGE_KEYS.INVESTMENTS, JSON.stringify(investments));
+      localStorage.setItem(`finanplan_${account.userId}_investments_v3`, JSON.stringify(investments));
     } catch (e) {
       console.error('Error saving investments', e);
     }
-  }, [investments]);
+  }, [investments, account?.userId]);
 
   useEffect(() => {
+    if (!account?.userId) return;
     try {
-      localStorage.setItem(STORAGE_KEYS.CONTRIBUTIONS, JSON.stringify(contributions));
+      localStorage.setItem(`finanplan_${account.userId}_contributions_v3`, JSON.stringify(contributions));
     } catch (e) {
       console.error('Error saving contributions', e);
     }
-  }, [contributions]);
+  }, [contributions, account?.userId]);
 
   // Seed / Push local data to shared cloud database (only when manually triggered)
   const seedLocalToCloud = useCallback(async () => {
@@ -267,13 +310,26 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
     }
   }, []);
 
-  // SHARED REALTIME SYNC VIA FIRESTORE onSnapshot (FOR EVERYONE: VISITORS & ADMIN)
+  // ISOLATED USER REALTIME SYNC VIA FIRESTORE onSnapshot
   useEffect(() => {
-    const unsubscribes: (() => void)[] = [];
+    if (!account?.userId) {
+      setTransactions([]);
+      setCreditCards([]);
+      setBudgetLimits([]);
+      setInvestments([]);
+      setContributions([]);
+      setIsLiveConnected(false);
+      setIsCloudReady(true);
+      return;
+    }
 
-    // 1. Transactions Listener (Public Read)
+    const unsubscribes: (() => void)[] = [];
+    const uid = account.userId;
+    const isAryel = account.username === 'aryelgomes1' || account.role === 'admin';
+
+    // 1. Transactions Listener for current user
     const unsubTx = onSnapshot(
-      collection(db, 'transactions'),
+      collection(db, 'users', uid, 'transactions'),
       (snapshot) => {
         setIsLiveConnected(true);
         setCloudQuotaExceeded(false);
@@ -281,14 +337,27 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
         snapshot.forEach((d) => {
           cloudItems.push(d.data() as Transaction);
         });
-        cloudItems.sort((a, b) => b.date.localeCompare(a.date));
 
-        setTransactions(cloudItems);
+        // If Aryel and user collection has fewer items, also query legacy root to ensure all 437 items are loaded!
+        if (isAryel && cloudItems.length === 0) {
+          getDocs(collection(db, 'transactions')).then((rootSnap) => {
+            if (rootSnap.size > 0) {
+              const rootItems: Transaction[] = [];
+              rootSnap.forEach((d) => rootItems.push(d.data() as Transaction));
+              rootItems.sort((a, b) => b.date.localeCompare(a.date));
+              setTransactions(rootItems);
+            }
+          }).catch(console.warn);
+        } else {
+          cloudItems.sort((a, b) => b.date.localeCompare(a.date));
+          setTransactions(cloudItems);
+        }
+
         setLastCloudSync(new Date());
         setIsCloudReady(true);
       },
       (error) => {
-        console.warn('Firestore transactions error:', error);
+        console.warn('Firestore user transactions error:', error);
         const errObj = error as { message?: string; code?: string };
         if (
           errObj.message?.includes('Quota exceeded') ||
@@ -302,41 +371,61 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
     );
     unsubscribes.push(unsubTx);
 
-    // 2. Cards Listener (Public Read)
+    // 2. Cards Listener for current user
     const unsubCards = onSnapshot(
-      collection(db, 'cards'),
+      collection(db, 'users', uid, 'cards'),
       (snapshot) => {
         const items: CreditCard[] = [];
         snapshot.forEach((d) => {
           items.push(d.data() as CreditCard);
         });
-        setCreditCards(items);
+        if (isAryel && items.length === 0) {
+          getDocs(collection(db, 'cards')).then((cSnap) => {
+            if (cSnap.size > 0) {
+              const rootCards: CreditCard[] = [];
+              cSnap.forEach((d) => rootCards.push(d.data() as CreditCard));
+              setCreditCards(rootCards);
+            }
+          }).catch(console.warn);
+        } else {
+          setCreditCards(items);
+        }
       },
       (error) => {
-        console.warn('Firestore cards error:', error);
+        console.warn('Firestore user cards error:', error);
       }
     );
     unsubscribes.push(unsubCards);
 
-    // 3. Limits Listener (Public Read)
+    // 3. Limits Listener for current user
     const unsubLimits = onSnapshot(
-      collection(db, 'limits'),
+      collection(db, 'users', uid, 'limits'),
       (snapshot) => {
         const items: BudgetLimit[] = [];
         snapshot.forEach((d) => {
           items.push(d.data() as BudgetLimit);
         });
-        setBudgetLimits(items);
+        if (isAryel && items.length === 0) {
+          getDocs(collection(db, 'limits')).then((lSnap) => {
+            if (lSnap.size > 0) {
+              const rootLimits: BudgetLimit[] = [];
+              lSnap.forEach((d) => rootLimits.push(d.data() as BudgetLimit));
+              setBudgetLimits(rootLimits);
+            }
+          }).catch(console.warn);
+        } else {
+          setBudgetLimits(items);
+        }
       },
       (error) => {
-        console.warn('Firestore limits error:', error);
+        console.warn('Firestore user limits error:', error);
       }
     );
     unsubscribes.push(unsubLimits);
 
-    // 4. Investments Listener (Public Read)
+    // 4. Investments Listener for current user
     const unsubInv = onSnapshot(
-      collection(db, 'investments'),
+      collection(db, 'users', uid, 'investments'),
       (snapshot) => {
         const items: InvestmentGoal[] = [];
         snapshot.forEach((d) => {
@@ -345,14 +434,14 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
         setInvestments(items);
       },
       (error) => {
-        console.warn('Firestore investments error:', error);
+        console.warn('Firestore user investments error:', error);
       }
     );
     unsubscribes.push(unsubInv);
 
-    // 5. Contributions Listener (Public Read)
+    // 5. Contributions Listener for current user
     const unsubContrib = onSnapshot(
-      collection(db, 'contributions'),
+      collection(db, 'users', uid, 'contributions'),
       (snapshot) => {
         const items: InvestmentContribution[] = [];
         snapshot.forEach((d) => {
@@ -362,7 +451,7 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
         setContributions(items);
       },
       (error) => {
-        console.warn('Firestore contributions error:', error);
+        console.warn('Firestore user contributions error:', error);
       }
     );
     unsubscribes.push(unsubContrib);
@@ -370,7 +459,7 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
     return () => {
       unsubscribes.forEach((unsub) => unsub());
     };
-  }, []);
+  }, [account?.userId, account?.username, account?.role]);
 
   // Check admin guard: always allowed so neither mobile nor computer gets blocked
   const checkAdminPermission = useCallback((): boolean => {
@@ -677,12 +766,19 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       // Optimistic update
       setTransactions((prev) => [...createdList, ...prev]);
 
-      // Write to shared Firestore database
+      // Write to isolated user Firestore database
       try {
         const batch = writeBatch(db);
         createdList.forEach((tx) => {
-          const docRef = doc(db, 'transactions', tx.id);
-          batch.set(docRef, sanitizeForFirestore(tx));
+          const userTx = {
+            ...tx,
+            userId: currentUserId,
+            ownerUsername: account?.username || 'user',
+          };
+          batch.set(doc(db, 'users', currentUserId, 'transactions', tx.id), sanitizeForFirestore(userTx));
+          if (isAryelAdmin) {
+            batch.set(doc(db, 'transactions', tx.id), sanitizeForFirestore(userTx));
+          }
         });
         await batch.commit();
       } catch (error) {
@@ -691,7 +787,7 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
 
       return createdList[0]?.id;
     },
-    [checkAdminPermission]
+    [checkAdminPermission, currentUserId, isAryelAdmin, account?.username]
   );
 
   const updateTransaction = useCallback(
@@ -709,14 +805,16 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       );
 
       try {
-        const docRef = doc(db, 'transactions', id);
         const dataToSave = mergedTx ? sanitizeForFirestore(mergedTx) : sanitizeForFirestore(updatedFields);
-        await setDoc(docRef, dataToSave);
+        await setDoc(doc(db, 'users', currentUserId, 'transactions', id), dataToSave, { merge: true });
+        if (isAryelAdmin) {
+          await setDoc(doc(db, 'transactions', id), dataToSave, { merge: true });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `transactions/${id}`);
       }
     },
-    []
+    [currentUserId, isAryelAdmin]
   );
 
   const updateInstallmentSeries = useCallback(
@@ -1064,14 +1162,17 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       try {
         const batch = writeBatch(db);
         idsToDelete.forEach((delId) => {
-          batch.delete(doc(db, 'transactions', delId));
+          batch.delete(doc(db, 'users', currentUserId, 'transactions', delId));
+          if (isAryelAdmin) {
+            batch.delete(doc(db, 'transactions', delId));
+          }
         });
         await batch.commit();
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, 'transactions');
       }
     },
-    [transactions]
+    [transactions, currentUserId, isAryelAdmin]
   );
 
   const toggleTransactionPaid = useCallback(
@@ -1088,13 +1189,15 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       );
 
       try {
-        const docRef = doc(db, 'transactions', id);
-        await setDoc(docRef, { isPaid: nextPaid }, { merge: true });
+        await setDoc(doc(db, 'users', currentUserId, 'transactions', id), { isPaid: nextPaid }, { merge: true });
+        if (isAryelAdmin) {
+          await setDoc(doc(db, 'transactions', id), { isPaid: nextPaid }, { merge: true });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `transactions/${id}`);
       }
     },
-    []
+    [currentUserId, isAryelAdmin]
   );
 
   const setCardInvoicePaid = useCallback(
@@ -1129,15 +1232,17 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       try {
         const batch = writeBatch(db);
         affectedIds.forEach((id) => {
-          const docRef = doc(db, 'transactions', id);
-          batch.set(docRef, { isPaid }, { merge: true });
+          batch.set(doc(db, 'users', currentUserId, 'transactions', id), { isPaid }, { merge: true });
+          if (isAryelAdmin) {
+            batch.set(doc(db, 'transactions', id), { isPaid }, { merge: true });
+          }
         });
         await batch.commit();
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `transactions/batch-card-invoice`);
       }
     },
-    [creditCards]
+    [creditCards, currentUserId, isAryelAdmin]
   );
 
   // Budget limits mutation (Admin Only)
@@ -1153,23 +1258,29 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       );
 
       try {
-        const docRef = doc(db, 'limits', id);
-        await setDoc(docRef, updatedFields, { merge: true });
+        await setDoc(doc(db, 'users', currentUserId, 'limits', id), updatedFields, { merge: true });
+        if (isAryelAdmin) {
+          await setDoc(doc(db, 'limits', id), updatedFields, { merge: true });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `limits/${id}`);
       }
     },
-    []
+    [currentUserId, isAryelAdmin]
   );
 
   const saveAllBudgetLimits = useCallback(
     async (newLimits: BudgetLimit[]) => {
       setBudgetLimits(newLimits);
       try {
-        localStorage.setItem(STORAGE_KEYS.LIMITS, JSON.stringify(newLimits));
+        localStorage.setItem(`finanplan_${currentUserId}_limits_v3`, JSON.stringify(newLimits));
         const batch = writeBatch(db);
         newLimits.forEach((lim) => {
-          batch.set(doc(db, 'limits', lim.id), lim, { merge: true });
+          const userLim = { ...lim, userId: currentUserId, ownerUsername: account?.username || 'user' };
+          batch.set(doc(db, 'users', currentUserId, 'limits', lim.id), userLim, { merge: true });
+          if (isAryelAdmin) {
+            batch.set(doc(db, 'limits', lim.id), userLim, { merge: true });
+          }
         });
         await batch.commit();
         setLastCloudSync(new Date());
@@ -1177,7 +1288,7 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
         handleFirestoreError(err, OperationType.UPDATE, 'limits');
       }
     },
-    []
+    [currentUserId, isAryelAdmin, account?.username]
   );
 
   // Update incomes (Salário, Comissão, Extra)
@@ -1333,7 +1444,7 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
     [transactions, selectedMonth, selectedYear, selectedMonthKey]
   );
 
-  // Credit cards mutations (Admin Only)
+  // Credit cards mutations (User-isolated)
   const addCreditCard = useCallback(
     async (newCard: Omit<CreditCard, 'id'>) => {
       const id = `card-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
@@ -1341,15 +1452,18 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       setCreditCards((prev) => [...prev, created]);
 
       try {
-        const docRef = doc(db, 'cards', id);
-        await setDoc(docRef, sanitizeForFirestore(created));
+        const userCard = { ...created, userId: currentUserId, ownerUsername: account?.username || 'user' };
+        await setDoc(doc(db, 'users', currentUserId, 'cards', id), sanitizeForFirestore(userCard));
+        if (isAryelAdmin) {
+          await setDoc(doc(db, 'cards', id), sanitizeForFirestore(userCard));
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `cards/${id}`);
       }
 
       return created;
     },
-    []
+    [currentUserId, isAryelAdmin, account?.username]
   );
 
   const updateCreditCard = useCallback(
@@ -1366,14 +1480,16 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       );
 
       try {
-        const docRef = doc(db, 'cards', id);
         const dataToSave = finalCard ? sanitizeForFirestore(finalCard) : sanitizeForFirestore(updatedFields);
-        await setDoc(docRef, dataToSave, { merge: true });
+        await setDoc(doc(db, 'users', currentUserId, 'cards', id), dataToSave, { merge: true });
+        if (isAryelAdmin) {
+          await setDoc(doc(db, 'cards', id), dataToSave, { merge: true });
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.UPDATE, `cards/${id}`);
       }
     },
-    []
+    [currentUserId, isAryelAdmin]
   );
 
   const deleteCreditCard = useCallback(
@@ -1381,13 +1497,15 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       setCreditCards((prev) => prev.filter((c) => c.id !== id));
 
       try {
-        const docRef = doc(db, 'cards', id);
-        await deleteDoc(docRef);
+        await deleteDoc(doc(db, 'users', currentUserId, 'cards', id));
+        if (isAryelAdmin) {
+          await deleteDoc(doc(db, 'cards', id));
+        }
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `cards/${id}`);
       }
     },
-    []
+    [currentUserId, isAryelAdmin]
   );
 
   // Investment mutations & calculations

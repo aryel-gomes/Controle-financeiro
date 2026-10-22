@@ -10,6 +10,7 @@ import {
 import {
   getFirestore,
   doc,
+  getDoc,
   getDocFromServer,
   collection,
   onSnapshot,
@@ -121,6 +122,7 @@ export {
   signOut,
   onAuthStateChanged,
   doc,
+  getDoc,
   collection,
   onSnapshot,
   setDoc,

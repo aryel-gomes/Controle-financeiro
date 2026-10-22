@@ -73,7 +73,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
       setChangeSuccess('Acesso concedido com sucesso!');
       setTimeout(() => setChangeSuccess(null), 3000);
     } else {
-      setPasswordError('Senha incorreta. A senha padrão inicial é: aryel59');
+      setPasswordError('Senha incorreta. Tente novamente.');
     }
   };
 

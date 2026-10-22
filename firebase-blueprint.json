@@ -127,6 +127,22 @@
     "/users/{userId}": {
       "schema": "User",
       "description": "User profile with role and settings"
+    },
+    "/accounts/{username}": {
+      "schema": "User",
+      "description": "Registered account credentials and profile for login"
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "User private financial transaction records"
+    },
+    "/users/{userId}/cards/{cardId}": {
+      "schema": "CreditCard",
+      "description": "User private credit cards"
+    },
+    "/users/{userId}/limits/{limitId}": {
+      "schema": "BudgetLimit",
+      "description": "User private budget limits"
     }
   }
 }

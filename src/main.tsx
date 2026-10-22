@@ -14,3 +14,17 @@ createRoot(document.getElementById('root')!).render(
     </AuthProvider>
   </ThemeProvider>
 );
+
+// Register Service Worker for PWA
+if ('serviceWorker' in navigator && process.env.NODE_ENV !== 'development') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((reg) => {
+        console.log('FinanPlan PWA Service Worker registered:', reg.scope);
+      })
+      .catch((err) => {
+        console.log('FinanPlan SW registration error:', err);
+      });
+  });
+}

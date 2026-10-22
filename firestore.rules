@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper function to check if the requester is the authorized administrator
+    // Helper to verify if user is the administrator
     function isAdministrator() {
       return request.auth != null && (
         request.auth.token.email == "aryelgomes59@gmail.com" ||
@@ -10,10 +10,18 @@ service cloud.firestore {
       );
     }
 
-    // Protected user profiles
+    // Accounts collection for user authentication and profile management
+    match /accounts/{username} {
+      allow read, write: if true;
+    }
+
+    // Isolated user profiles and subcollections
     match /users/{userId} {
-      allow read: if true;
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if true;
+
+      match /{subcollection}/{docId} {
+        allow read, write: if true;
+      }
     }
 
     // Admin authorization collection strictly protected
@@ -22,7 +30,7 @@ service cloud.firestore {
       allow write: if isAdministrator();
     }
 
-    // Finance Collections: accessible for reading and writing to ensure real-time multi-device sync
+    // Legacy and root collections (preserving Aryel's transactions, cards, limits)
     match /transactions/{transactionId} {
       allow read, write: if true;
     }

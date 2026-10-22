@@ -16,13 +16,40 @@ import { InvestmentManager } from './components/InvestmentManager';
 import { ExportImportModal } from './components/ExportImportModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { Transaction } from './types/finance';
-import { SlidersHorizontal, RotateCcw, Eye, EyeOff, Plus } from 'lucide-react';
+import { SlidersHorizontal, RotateCcw, Eye, EyeOff, Plus, Share2, LogOut, Wallet, Download } from 'lucide-react';
 import { usePrivacy } from './context/PrivacyContext';
+import { useAuth } from './context/AuthContext';
+import { AuthScreen } from './components/AuthScreen';
+import { ShareModal } from './components/ShareModal';
 
 export default function App() {
+  const { account, loading, logout } = useAuth();
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const store = useFinanceStore(() => setIsAdminModalOpen(true));
   const { hideValues, toggleHideValues } = usePrivacy();
+
+  // PWA beforeinstallprompt handler
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+
+  React.useEffect(() => {
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setDeferredPrompt(null);
+      }
+    }
+  };
 
   const tabLabels: Record<string, string> = {
     overview: 'Visão Geral',
@@ -86,6 +113,26 @@ export default function App() {
   const overallAlert = store.limitAlerts.find((a) => a.category === 'overall');
   const overallLimit = overallAlert?.limitAmount || 5500;
 
+  // 1. Loading splash screen
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center space-y-4 text-white">
+        <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 animate-pulse shadow-xl shadow-emerald-950/60">
+          <Wallet className="w-7 h-7" strokeWidth={2.2} />
+        </div>
+        <div className="text-sm font-bold tracking-tight text-slate-200">
+          FinanPlan
+        </div>
+        <p className="text-xs text-slate-400">Carregando suas finanças...</p>
+      </div>
+    );
+  }
+
+  // 2. Auth Gate: Require individual login or account registration
+  if (!account) {
+    return <AuthScreen />;
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row antialiased transition-colors duration-200">
       {/* 1. Left Sidebar Navigation */}
@@ -101,6 +148,7 @@ export default function App() {
         onOpenIncomeModal={() => setIsIncomeModalOpen(true)}
         onOpenExportModal={() => setIsExportModalOpen(true)}
         onOpenAdminModal={() => setIsAdminModalOpen(true)}
+        onOpenShareModal={() => setIsShareModalOpen(true)}
         isCloudActive={store.isCloudActive}
         hasActiveAlerts={store.activeAlerts.length > 0}
       />
@@ -142,6 +190,16 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {/* Botão de Compartilhar no Topo */}
+            <button
+              onClick={() => setIsShareModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 shadow-2xs transition-all"
+              title="Compartilhar App com Amigos & Sincronizar Aparelhos"
+            >
+              <Share2 className="w-3.5 h-3.5 text-emerald-500" />
+              <span>Compartilhar</span>
+            </button>
+
             {/* Botão de Esconder / Mostrar Valores no Topo */}
             <button
               onClick={toggleHideValues}
@@ -172,6 +230,32 @@ export default function App() {
               <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
               <span>Novo Lançamento</span>
             </button>
+
+            {/* Account Profile Badge & Logout */}
+            <div className="flex items-center gap-2 pl-2 border-l border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="font-bold text-slate-800 dark:text-slate-200 text-xs hidden xl:inline">
+                  {account.displayName}
+                </span>
+                {account.role === 'admin' ? (
+                  <span className="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold px-1.5 py-0.5 rounded-md border border-emerald-300 dark:border-emerald-800">
+                    Admin
+                  </span>
+                ) : (
+                  <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
+                    Conta Pessoal
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={logout}
+                title="Sair da conta"
+                className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </header>
 
@@ -471,6 +555,13 @@ export default function App() {
         isSyncing={store.isCloudSyncing}
         onForceSyncToCloud={store.forceSyncToCloud}
         transactionCount={store.transactions.length}
+      />
+
+      <ShareModal
+        isOpen={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
+        deferredPrompt={deferredPrompt}
+        onInstallApp={handleInstallApp}
       />
     </div>
   );

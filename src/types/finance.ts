@@ -123,3 +123,14 @@ export interface InvestmentContribution {
   notes?: string;
   createdAt: string;
 }
+
+export interface AccountUser {
+  username: string;
+  displayName: string;
+  email?: string;
+  userId: string;
+  role: 'admin' | 'user';
+  createdAt: string;
+  photoURL?: string;
+}
+
