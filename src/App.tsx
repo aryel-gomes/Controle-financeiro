@@ -113,17 +113,17 @@ export default function App() {
   const overallAlert = store.limitAlerts.find((a) => a.category === 'overall');
   const overallLimit = overallAlert?.limitAmount || 5500;
 
-  // 1. Loading splash screen
+  // 1. Loading splash screen (Light Theme matching AuthScreen)
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center space-y-4 text-white">
-        <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 animate-pulse shadow-xl shadow-emerald-950/60">
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center space-y-4 text-slate-900">
+        <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 animate-pulse shadow-md shadow-emerald-500/10">
           <Wallet className="w-7 h-7" strokeWidth={2.2} />
         </div>
-        <div className="text-sm font-bold tracking-tight text-slate-200">
+        <div className="text-sm font-bold tracking-tight text-slate-900">
           FinanPlan
         </div>
-        <p className="text-xs text-slate-400">Carregando suas finanças...</p>
+        <p className="text-xs text-slate-500">Carregando suas finanças...</p>
       </div>
     );
   }
