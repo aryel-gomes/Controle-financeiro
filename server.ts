@@ -163,6 +163,21 @@ async function createServer() {
 
   app.use(express.json({ limit: "25mb" }));
 
+  // Ensure body-parser errors (e.g., 413 Payload Too Large) return clean JSON instead of HTML
+  app.use((err: any, _req: Request, res: Response, next: (err?: any) => void) => {
+    if (err && (err.type === "entity.too.large" || err.status === 413)) {
+      res.status(413).json({
+        error: "O arquivo enviado é muito grande (limite de 25 MB). Tente um PDF menor ou uma foto mais leve.",
+      });
+      return;
+    }
+    if (err instanceof SyntaxError && "body" in err) {
+      res.status(400).json({ error: "Formato de requisição inválido." });
+      return;
+    }
+    next(err);
+  });
+
   // Healthcheck
   app.get("/api/health", (_req: Request, res: Response) => {
     res.json({ ok: true, timestamp: new Date().toISOString() });
@@ -255,27 +270,63 @@ async function createServer() {
               data: cleanBase64,
             } as const);
 
-      const interaction = await ai.interactions.create({
-        model: "gemini-4-hydrogen",
-        system_instruction:
-          "Você é um assistente especialista em leitura de documentos financeiros brasileiros (faturas de cartão, extratos bancários, boletos, comprovantes PIX e cupons fiscais). Extraia dados financeiros com máxima precisão em JSON estruturado.",
-        input: [
-          fileBlock as any,
-          {
-            type: "text",
-            text: promptText,
-          },
-        ],
-        response_format: {
+      const systemInstruction =
+        "Você é um assistente especialista em leitura de documentos financeiros brasileiros (faturas de cartão, extratos bancários, boletos, comprovantes PIX e cupons fiscais). Extraia dados financeiros com máxima precisão em JSON estruturado.";
+
+      const inputBlocks = [
+        fileBlock as any,
+        {
           type: "text",
-          mime_type: "application/json",
-          schema: ANALYSIS_SCHEMA,
+          text: promptText,
         },
-        generation_config: {
-          thinking_level: "low",
-        },
-        store: false,
-      });
+      ];
+
+      const responseFormat = {
+        type: "text" as const,
+        mime_type: "application/json",
+        schema: ANALYSIS_SCHEMA,
+      };
+
+      let interaction: any;
+      try {
+        // Try primary model without stalling 30s+ on 503 retries
+        interaction = await ai.interactions.create(
+          {
+            model: "gemini-4-hydrogen",
+            system_instruction: systemInstruction,
+            input: inputBlocks,
+            response_format: responseFormat,
+            generation_config: { thinking_level: "low" },
+            store: false,
+          },
+          { maxRetries: 0, timeout: 15000 }
+        );
+      } catch (primaryErr: unknown) {
+        const primaryMsg = primaryErr instanceof Error ? primaryErr.message : String(primaryErr);
+        const shouldFallback =
+          primaryMsg.includes("503") ||
+          primaryMsg.includes("UNAVAILABLE") ||
+          primaryMsg.includes("high demand") ||
+          primaryMsg.includes("429") ||
+          primaryMsg.includes("RESOURCE_EXHAUSTED") ||
+          primaryMsg.toLowerCase().includes("timeout");
+
+        if (!shouldFallback) {
+          throw primaryErr;
+        }
+
+        console.warn("Primary model unavailable, falling back to gemini-3.5-flash-lite:", primaryMsg);
+        interaction = await ai.interactions.create(
+          {
+            model: "gemini-3.5-flash-lite",
+            system_instruction: systemInstruction,
+            input: inputBlocks,
+            response_format: responseFormat,
+            store: false,
+          },
+          { maxRetries: 1, timeout: 25000 }
+        );
+      }
 
       const rawOutput = interaction.output_text?.trim();
       if (!rawOutput) {
@@ -317,6 +368,11 @@ async function createServer() {
         details: errMsg,
       });
     }
+  });
+
+  // Explicit JSON 404 for unknown /api/* routes so Vite never serves HTML/empty on API errors
+  app.all("/api/*", (_req: Request, res: Response) => {
+    res.status(404).json({ error: "Rota de API não encontrada." });
   });
 
   // Mount Vite in development or serve built dist in production

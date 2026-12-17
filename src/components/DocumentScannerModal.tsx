@@ -305,9 +305,31 @@ export const DocumentScannerModal: React.FC<DocumentScannerModalProps> = ({
         }),
       });
 
-      const data = await response.json();
+      const rawText = await response.text();
+      let data: any = null;
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          data = null;
+        }
+      }
+
       if (!response.ok) {
-        throw new Error(data.error || 'Erro ao analisar documento.');
+        throw new Error(
+          data?.error ||
+            (response.status === 413
+              ? 'O arquivo é muito grande para envio. Tente reduzir a imagem ou enviar um PDF menor.'
+              : response.status === 502 || response.status === 504
+              ? 'O servidor demorou para responder. Aguarde alguns segundos e tente novamente.'
+              : `Erro ao analisar documento (HTTP ${response.status}). Tente novamente.`)
+        );
+      }
+
+      if (!data) {
+        throw new Error(
+          'O servidor retornou uma resposta vazia. Verifique sua conexão e tente novamente.'
+        );
       }
 
       const rawItems = Array.isArray(data.items) ? data.items : [];
