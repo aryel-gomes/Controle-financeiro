@@ -16,11 +16,12 @@ import { InvestmentManager } from './components/InvestmentManager';
 import { ExportImportModal } from './components/ExportImportModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { Transaction } from './types/finance';
-import { SlidersHorizontal, RotateCcw, Eye, EyeOff, Plus, Share2, LogOut, Wallet, Download } from 'lucide-react';
+import { SlidersHorizontal, RotateCcw, Eye, EyeOff, Plus, Share2, LogOut, Wallet, Download, FileText, Camera } from 'lucide-react';
 import { usePrivacy } from './context/PrivacyContext';
 import { useAuth } from './context/AuthContext';
 import { AuthScreen } from './components/AuthScreen';
 import { ShareModal } from './components/ShareModal';
+import { DocumentScannerModal } from './components/DocumentScannerModal';
 
 export default function App() {
   const { account, loading, logout } = useAuth();
@@ -76,7 +77,14 @@ export default function App() {
   const [isBudgetModalOpen, setIsBudgetModalOpen] = useState(false);
   const [isIncomeModalOpen, setIsIncomeModalOpen] = useState(false);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [isScannerModalOpen, setIsScannerModalOpen] = useState(false);
+  const [scannerInitialMode, setScannerInitialMode] = useState<'pdf' | 'camera'>('pdf');
   const [activeCategoryFilter, setActiveCategoryFilter] = useState<string | null>(null);
+
+  const handleOpenScanner = (mode: 'pdf' | 'camera') => {
+    setScannerInitialMode(mode);
+    setIsScannerModalOpen(true);
+  };
 
   // Quick handler to open new transaction
   const handleOpenNewTransaction = () => {
@@ -149,6 +157,7 @@ export default function App() {
         onOpenExportModal={() => setIsExportModalOpen(true)}
         onOpenAdminModal={() => setIsAdminModalOpen(true)}
         onOpenShareModal={() => setIsShareModalOpen(true)}
+        onOpenScanner={handleOpenScanner}
         isCloudActive={store.isCloudActive}
         hasActiveAlerts={store.activeAlerts.length > 0}
       />
@@ -189,7 +198,27 @@ export default function App() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            {/* Botão Anexar PDF */}
+            <button
+              onClick={() => handleOpenScanner('pdf')}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800 text-slate-700 dark:text-slate-200 shadow-2xs transition-all"
+              title="Anexar PDF de fatura, extrato ou boleto para atualizar contas"
+            >
+              <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Anexar PDF</span>
+            </button>
+
+            {/* Botão Foto do Comprovante */}
+            <button
+              onClick={() => handleOpenScanner('camera')}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-white hover:bg-purple-50 dark:bg-slate-900 dark:hover:bg-purple-950/40 border border-slate-200 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-800 text-slate-700 dark:text-slate-200 shadow-2xs transition-all"
+              title="Tirar foto ou enviar comprovante para atualizar o app"
+            >
+              <Camera className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+              <span>Foto Comprovante</span>
+            </button>
+
             {/* Botão de Compartilhar no Topo */}
             <button
               onClick={() => setIsShareModalOpen(true)}
@@ -562,6 +591,17 @@ export default function App() {
         onClose={() => setIsShareModalOpen(false)}
         deferredPrompt={deferredPrompt}
         onInstallApp={handleInstallApp}
+      />
+
+      <DocumentScannerModal
+        isOpen={isScannerModalOpen}
+        onClose={() => setIsScannerModalOpen(false)}
+        initialMode={scannerInitialMode}
+        creditCards={store.creditCards}
+        existingTransactions={store.transactions}
+        selectedYear={store.selectedYear}
+        selectedMonth={store.selectedMonth}
+        onApplyItems={store.applyImportedDocumentItems}
       />
     </div>
   );

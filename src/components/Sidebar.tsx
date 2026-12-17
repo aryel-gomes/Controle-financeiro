@@ -24,6 +24,8 @@ import {
   Share2,
   LogOut,
   User,
+  FileText,
+  Camera,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -59,6 +61,7 @@ interface SidebarProps {
   onOpenExportModal: () => void;
   onOpenAdminModal: () => void;
   onOpenShareModal?: () => void;
+  onOpenScanner?: (mode: 'pdf' | 'camera') => void;
   isCloudActive: boolean;
   hasActiveAlerts?: boolean;
 }
@@ -76,6 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onOpenExportModal,
   onOpenAdminModal,
   onOpenShareModal,
+  onOpenScanner,
   isCloudActive,
   hasActiveAlerts,
 }) => {
@@ -156,6 +160,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Mobile quick actions */}
         <div className="flex items-center gap-1.5">
+          {/* Botão rápido de Foto do Comprovante */}
+          {onOpenScanner && (
+            <button
+              onClick={() => onOpenScanner('camera')}
+              className="p-1.5 rounded-lg border text-xs flex items-center justify-center bg-purple-50 dark:bg-purple-950/60 border-purple-300 dark:border-purple-800 text-purple-700 dark:text-purple-300 transition-colors"
+              title="Tirar Foto de Comprovante"
+              aria-label="Tirar Foto de Comprovante"
+            >
+              <Camera className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+            </button>
+          )}
+
           {/* Botão de Compartilhar / Sincronizar Celular */}
           {onOpenShareModal && (
             <button
@@ -331,6 +347,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <Plus className="w-4 h-4" strokeWidth={2.5} />
             <span>Novo Lançamento</span>
           </button>
+
+          {/* Quick AI Document & Receipt Capture Row */}
+          {onOpenScanner && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenScanner('pdf');
+                  setMobileMenuOpen(false);
+                }}
+                className="py-2 px-2.5 bg-slate-50 hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800 rounded-xl text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Anexar PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenScanner('camera');
+                  setMobileMenuOpen(false);
+                }}
+                className="py-2 px-2.5 bg-slate-50 hover:bg-purple-50 dark:bg-slate-900 dark:hover:bg-purple-950/40 border border-slate-200 dark:border-slate-800 hover:border-purple-300 dark:hover:border-purple-800 rounded-xl text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Camera className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
+                <span>Foto Recibo</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Middle Area: Navigation Items */}

@@ -70,6 +70,13 @@ export interface LimitAlert {
   overspent: number;
 }
 
+export interface DocumentImportActionItem {
+  mode: 'create' | 'update';
+  targetExistingId?: string;
+  generateFutureInstallments?: boolean;
+  transaction: Omit<Transaction, 'id' | 'createdAt'>;
+}
+
 export function useFinanceStore(onRequireAdmin?: () => void) {
   const { account, user, isAdmin } = useAuth();
   const currentUserId = account?.userId || 'guest';
@@ -815,6 +822,177 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
       }
     },
     [currentUserId, isAryelAdmin]
+  );
+
+  const applyImportedDocumentItems = useCallback(
+    async (items: DocumentImportActionItem[]): Promise<{ createdCount: number; updatedCount: number }> => {
+      if (!items || items.length === 0) {
+        return { createdCount: 0, updatedCount: 0 };
+      }
+
+      const nowIso = new Date().toISOString();
+      const createdList: Transaction[] = [];
+      const updatedMap = new Map<string, Transaction>();
+      const newCardNames = new Set<string>();
+
+      items.forEach((entry, idx) => {
+        const txData = entry.transaction;
+        if (
+          (txData.category === 'credit_card' || txData.paymentMethod === 'credit_card') &&
+          txData.cardName &&
+          txData.cardName.trim()
+        ) {
+          const cleanCardName = txData.cardName.trim();
+          const alreadyExists = creditCards.some(
+            (c) => c.name.toLowerCase() === cleanCardName.toLowerCase()
+          );
+          if (!alreadyExists) {
+            newCardNames.add(cleanCardName);
+          }
+        }
+
+        if (entry.mode === 'update' && entry.targetExistingId) {
+          const existing = transactions.find((t) => t.id === entry.targetExistingId);
+          if (existing) {
+            const merged: Transaction = {
+              ...existing,
+              description: txData.description || existing.description,
+              amount: txData.amount > 0 ? txData.amount : existing.amount,
+              date: txData.date || existing.date,
+              isPaid: txData.isPaid,
+              paymentMethod: txData.paymentMethod || existing.paymentMethod,
+              cardName: txData.cardName || existing.cardName,
+              notes: txData.notes
+                ? existing.notes
+                  ? `${existing.notes} | ${txData.notes}`
+                  : txData.notes
+                : existing.notes,
+            };
+            updatedMap.set(existing.id, merged);
+            return;
+          }
+        }
+
+        // Create mode
+        if (
+          entry.generateFutureInstallments &&
+          txData.totalInstallments &&
+          txData.totalInstallments > 1
+        ) {
+          const startInst = txData.currentInstallment || 1;
+          const total = txData.totalInstallments;
+          const groupId = `group-doc-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 6)}`;
+
+          for (let inst = startInst; inst <= total; inst++) {
+            const offset = inst - startInst;
+            const targetDate = addMonthsToDateString(txData.date, offset);
+            const id = `tx-doc-${Date.now()}-${idx}-${inst}-${Math.random().toString(36).substring(2, 6)}`;
+            createdList.push({
+              ...txData,
+              id,
+              date: targetDate,
+              currentInstallment: inst,
+              totalInstallments: total,
+              installmentGroupId: groupId,
+              isPaid: inst === startInst ? txData.isPaid : false,
+              createdAt: nowIso,
+            });
+          }
+        } else {
+          const id = `tx-doc-${Date.now()}-${idx}-${Math.random().toString(36).substring(2, 7)}`;
+          createdList.push({
+            ...txData,
+            id,
+            createdAt: nowIso,
+          });
+        }
+      });
+
+      // Register any newly detected credit cards
+      const newlyCreatedCards: CreditCard[] = [];
+      newCardNames.forEach((cName) => {
+        newlyCreatedCards.push({
+          id: `card-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+          name: cName,
+          limit: 5000,
+          closingDay: 20,
+          dueDay: 28,
+          color: '#1e293b',
+        });
+      });
+
+      if (newlyCreatedCards.length > 0) {
+        setCreditCards((prev) => [...prev, ...newlyCreatedCards]);
+      }
+
+      // Optimistically update transactions state
+      setTransactions((prev) => {
+        const mapped = prev.map((t) => (updatedMap.has(t.id) ? updatedMap.get(t.id)! : t));
+        const combined = [...createdList, ...mapped];
+        combined.sort((a, b) => b.date.localeCompare(a.date));
+        return combined;
+      });
+
+      // Persist in Firestore in safe batches (max 200 items per batch)
+      const allToSave: Transaction[] = [...createdList, ...Array.from(updatedMap.values())];
+      try {
+        setIsCloudSyncing(true);
+        const chunkSize = 180;
+        for (let i = 0; i < allToSave.length; i += chunkSize) {
+          const chunk = allToSave.slice(i, i + chunkSize);
+          const batch = writeBatch(db);
+          chunk.forEach((tx) => {
+            const userTx = {
+              ...tx,
+              userId: currentUserId,
+              ownerUsername: account?.username || 'user',
+            };
+            batch.set(
+              doc(db, 'users', currentUserId, 'transactions', tx.id),
+              sanitizeForFirestore(userTx),
+              { merge: true }
+            );
+            if (isAryelAdmin) {
+              batch.set(doc(db, 'transactions', tx.id), sanitizeForFirestore(userTx), {
+                merge: true,
+              });
+            }
+          });
+          await batch.commit();
+        }
+
+        if (newlyCreatedCards.length > 0) {
+          const cardBatch = writeBatch(db);
+          newlyCreatedCards.forEach((card) => {
+            const userCard = {
+              ...card,
+              userId: currentUserId,
+              ownerUsername: account?.username || 'user',
+            };
+            cardBatch.set(
+              doc(db, 'users', currentUserId, 'cards', card.id),
+              sanitizeForFirestore(userCard)
+            );
+            if (isAryelAdmin) {
+              cardBatch.set(doc(db, 'cards', card.id), sanitizeForFirestore(userCard));
+            }
+          });
+          await cardBatch.commit();
+        }
+
+        setLastCloudSync(new Date());
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'transactions/import-document');
+      } finally {
+        setIsCloudSyncing(false);
+      }
+
+      return {
+        createdCount: createdList.length,
+        updatedCount: updatedMap.size,
+      };
+    },
+    [transactions, creditCards, currentUserId, isAryelAdmin, account?.username]
   );
 
   const updateInstallmentSeries = useCallback(
@@ -1821,6 +1999,7 @@ export function useFinanceStore(onRequireAdmin?: () => void) {
     activeAlerts,
     historyData,
     addTransaction,
+    applyImportedDocumentItems,
     updateTransaction,
     updateInstallmentSeries,
     updateRecurrenceSeries,

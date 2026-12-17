@@ -1,6 +1,6 @@
 {
   "name": "Gestão Financeira",
   "description": "Ferramenta intuitiva para organização financeira com controle de entradas (salários e comissões), saídas (compras de cartão, dívidas fixas, gastos), gráficos mensais e alertas de limite de gastos.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
